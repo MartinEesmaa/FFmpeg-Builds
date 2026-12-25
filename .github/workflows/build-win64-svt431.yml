@@ -1,0 +1,59 @@
+name: Build FFmpeg win64-nonfree (SVT-AV1 v4.3.1)
+
+on:
+  workflow_dispatch:
+    inputs:
+      fullRebuild:
+        description: 'Rebuild full Docker image from scratch (slower) instead of fast SVT-AV1 overlay'
+        type: boolean
+        default: false
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  DOCKER_BUILDKIT: 1
+
+jobs:
+  build_win64_svt431:
+    name: Build win64-nonfree (SVT-AV1 v4.3.1)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Free Disk-Space
+        run: ./util/free_disk_space.sh
+
+      - name: Build FFmpeg (win64-nonfree, SVT-AV1 v4.3.1)
+        env:
+          FULL_REBUILD: ${{ github.event.inputs.fullRebuild }}
+        run: |
+          set -xeo pipefail
+          if [[ "$FULL_REBUILD" == "true" ]]; then
+            echo "=== Full win64-nonfree image rebuild ==="
+            QUICKBUILD=1 ./makeimage.sh win64 nonfree
+            FFBUILD_OUTPUT_DIR="$PWD/out-win64-svt431" ./build.sh win64 nonfree
+          else
+            echo "=== Fast overlay build (SVT-AV1 v4.3.1) ==="
+            ./build-win64-svt431.sh
+          fi
+
+      - name: Verify binaries and package zip
+        run: |
+          set -xeo pipefail
+          for bin in ffmpeg.exe ffprobe.exe ffplay.exe; do
+            test -f "out-win64-svt431/bin/$bin"
+          done
+          ls -lh out-win64-svt431/bin/
+          (cd out-win64-svt431 && zip -9 -r ../ffmpeg-win64-nonfree-svt431.zip .)
+          ls -lh ffmpeg-win64-nonfree-svt431.zip
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: ffmpeg-win64-nonfree-svt431
+          path: ffmpeg-win64-nonfree-svt431.zip
+          if-no-files-found: error
+          retention-days: 14
